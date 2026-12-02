@@ -642,7 +642,9 @@
 
         // In-browser background removal (@imgly/background-removal)
         const BG_LIB = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
-        const BG_CONFIG = { model: 'isnet_quint8' };   // smaller, faster model
+        // Model files are hosted on this same site (bg-model/ folder), so nothing
+        // depends on an outside server that can be blocked.
+        const BG_CONFIG = { model: 'isnet_quint8', publicPath: new URL('bg-model/', location.href).href };
         let bgLibPromise = null, modelReady = null, onModelProgress = null;
         function loadBgModel() {
             if (!bgLibPromise) bgLibPromise = import(BG_LIB);
