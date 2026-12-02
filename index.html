@@ -618,25 +618,13 @@
             uploadPrompt.classList.add('hidden');
             loader.classList.remove('hidden');
 
-            const formData = new FormData();
-            formData.append('image_file', file);
-            formData.append('size', 'auto');
-
-            // Send to remove.bg API
-            fetch('https://api.remove.bg/v1.0/removebg', {
-                method: 'POST',
-                headers: {
-                    'X-Api-Key': API_KEY
-                },
-                body: formData
-            })
-            .then(response => {
-                if (!response.ok) {
-                    throw new Error('API limit reached or network issue.');
-                }
-                return response.blob();
-            })
+            // remove.bg API has been shut down (api_sunset), so the background is
+            // removed by an AI model that runs inside the browser (no API, no limit).
+            const loaderText = document.querySelector('#loader p');
+            loaderText.textContent = 'Removing background...';
+            removeBgLocal(file, pct => { loaderText.textContent = 'Loading AI model... ' + pct + '%'; })
             .then(blob => {
+                loaderText.textContent = 'Removing background...';
                 // Generate download link from result
                 const imageUrl = URL.createObjectURL(blob);
                 
@@ -651,6 +639,32 @@
                 resetUpload();
             });
         }
+
+        // In-browser background removal (@imgly/background-removal)
+        const BG_LIB = 'https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm';
+        const BG_CONFIG = { model: 'isnet_quint8' };   // smaller, faster model
+        let bgLibPromise = null, modelReady = null, onModelProgress = null;
+        function loadBgModel() {
+            if (!bgLibPromise) bgLibPromise = import(BG_LIB);
+            if (!modelReady) {
+                modelReady = bgLibPromise.then(lib => lib.preload({
+                    ...BG_CONFIG,
+                    progress: (key, cur, total) => {
+                        if (onModelProgress && key.startsWith('fetch') && total) onModelProgress(Math.round(cur / total * 100));
+                    }
+                })).catch(err => { modelReady = null; throw err; });
+            }
+            return modelReady;
+        }
+        async function removeBgLocal(file, onProgress) {
+            onModelProgress = onProgress;
+            await loadBgModel();
+            onModelProgress = null;
+            const lib = await bgLibPromise;
+            return lib.removeBackground(file, BG_CONFIG);
+        }
+        // Start downloading the model as soon as the page has loaded, so it is ready on upload
+        window.addEventListener('load', () => setTimeout(() => loadBgModel().catch(() => {}), 500));
 
         // Reset back to upload prompt
         function resetUpload() {
